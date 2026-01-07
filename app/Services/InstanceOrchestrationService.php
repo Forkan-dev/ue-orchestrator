@@ -115,7 +115,8 @@ class InstanceOrchestrationService
         return Cache::lock($cacheKey . ':lock', 10)->block(5, function () use ($cacheKey) {
             $allocatedPorts = Cache::get($cacheKey, []);
 
-            for ($port = $this->portStart; $port <= $this->portEnd; $port++) {
+            // Increment by 2 to use only even ports (9000, 9002, 9004, 9006)
+            for ($port = $this->portStart; $port <= $this->portEnd; $port += 2) {
                 if (!in_array($port, $allocatedPorts)) {
                     $allocatedPorts[] = $port;
                     Cache::put($cacheKey, $allocatedPorts, now()->addHours(24));
