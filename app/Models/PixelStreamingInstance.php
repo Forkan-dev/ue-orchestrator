@@ -50,6 +50,7 @@ class PixelStreamingInstance extends Model
      */
     public function getStreamingUrl(): string
     {
-        return config('pixel_streaming.base_url') . ':' . $this->signaling_port;
+        // Return Laravel proxy URL instead of direct signaling server
+        return route('stream.player', ['port' => $this->signaling_port]);
     }
 }

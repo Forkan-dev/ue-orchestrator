@@ -46,6 +46,11 @@ class InstanceOrchestrationService
      */
     protected function createInstance(User $user): PixelStreamingInstance
     {
+        // Clean up any old stopped instances for this user
+        PixelStreamingInstance::where('user_id', $user->id)
+            ->where('status', 'stopped')
+            ->delete();
+
         // Allocate a port
         $port = $this->allocatePort();
 
@@ -69,8 +74,9 @@ class InstanceOrchestrationService
             // Wait a bit for signaling server to start
             sleep(2);
 
-            // Start UE instance
-            $uePid = $this->startUEInstance($port);
+            // Start UE instance (connects to streamer port)
+            $streamerPort = $port + 1;
+            $uePid = $this->startUEInstance($streamerPort);
             $instance->update([
                 'ue_pid' => $uePid,
                 'status' => 'running',
@@ -141,33 +147,67 @@ class InstanceOrchestrationService
     protected function startSignalingServer(int $port): int
     {
         $nodePath = config('pixel_streaming.node_path');
-        $signalingScript = config('pixel_streaming.signaling_server');
-        $scriptPath = $nodePath . DIRECTORY_SEPARATOR . $signalingScript;
+        $signalingServerPath = $nodePath . DIRECTORY_SEPARATOR . 'SignallingWebServer';
+        $entryPoint = 'dist' . DIRECTORY_SEPARATOR . 'index.js';
+        $fullEntryPoint = $signalingServerPath . DIRECTORY_SEPARATOR . $entryPoint;
 
-        if (!file_exists($scriptPath)) {
-            throw new \Exception("Signaling server script not found at: {$scriptPath}");
+        if (!file_exists($fullEntryPoint)) {
+            throw new \Exception("Signaling server entry point not found at: {$fullEntryPoint}");
         }
 
-        // Build the command to run the signaling server
-        $command = "cmd /c \"cd /d \"{$nodePath}\" && start /B {$signalingScript} --HttpPort={$port} --StreamerPort={$port}\"";
+        $streamerPort = $port + 1; // Streamer needs separate port from player
+        $sfuPort = $port + 100;
+        $wwwPath = $signalingServerPath . DIRECTORY_SEPARATOR . 'www';
 
-        // Execute the command
-        $process = SymfonyProcess::fromShellCommandline($command);
-        $process->setTimeout(null);
-        $process->start();
+        // Create custom config file for this instance
+        $configPath = $this->createInstanceConfig($signalingServerPath, $port, $streamerPort, $sfuPort, $wwwPath);
 
-        // Since we're using start /B, we need to find the PID differently
-        // For now, we'll return a placeholder. In production, you'd want to track this properly
-        sleep(1);
-        $pid = $this->findProcessByPort($port);
+        // PowerShell command to start node process with working directory set correctly
+        $psCommand = sprintf(
+            'Start-Process -FilePath "node" -ArgumentList "%s","--config_file=%s" -WorkingDirectory "%s" -WindowStyle Hidden -PassThru | Select-Object -ExpandProperty Id',
+            $entryPoint,
+            $configPath,
+            $signalingServerPath
+        );
 
-        Log::info("Signaling server started", [
+        $command = sprintf(
+            'powershell -NoProfile -Command "%s"',
+            addslashes($psCommand)
+        );
+
+        Log::info("Starting signaling server", [
+            'command' => $command,
             'port' => $port,
-            'pid' => $pid,
-            'path' => $nodePath,
         ]);
 
-        return $pid ?? 0;
+        // Execute and capture PID
+        $output = shell_exec($command);
+        $pid = $output ? (int)trim($output) : 0;
+
+        if ($pid > 0) {
+            // Wait for server to actually bind to port
+            sleep(3);
+
+            // Verify it's listening
+            $listening = $this->isPortListening($port);
+            if ($listening) {
+                Log::info("Signaling server started successfully", [
+                    'port' => $port,
+                    'pid' => $pid,
+                ]);
+            } else {
+                Log::warning("Signaling server process started but not listening on port", [
+                    'port' => $port,
+                    'pid' => $pid,
+                ]);
+            }
+        } else {
+            Log::error("Failed to start signaling server - no PID returned", [
+                'port' => $port,
+            ]);
+        }
+
+        return $pid;
     }
 
     /**
@@ -184,7 +224,8 @@ class InstanceOrchestrationService
         }
 
         // Build command to start UE with pixel streaming arguments
-        $command = "cmd /c \"cd /d \"{$uePath}\" && start /B \"{$ueExe}\" -PixelStreamingIP=localhost -PixelStreamingPort={$port} -RenderOffScreen\"";
+        // UE connects to the streamer port (not the player port)
+        $command = "cmd /c \"cd /d \"{$uePath}\" && start \"UE_Instance\" /B \"{$ueExe}\" -PixelStreamingIP=localhost -PixelStreamingPort={$port} -RenderOffScreen\"";
 
         // Execute the command
         $process = SymfonyProcess::fromShellCommandline($command);
@@ -201,6 +242,136 @@ class InstanceOrchestrationService
         ]);
 
         return $pid ?? 0;
+    }
+
+    /**
+     * Create instance-specific www folder with modified index.html.
+     */
+    protected function createInstanceWwwFolder(string $originalWwwPath, int $port): string
+    {
+        $instanceWwwDir = storage_path('pixel_streaming_www') . DIRECTORY_SEPARATOR . "www_{$port}";
+
+        // Remove old instance folder if exists
+        if (is_dir($instanceWwwDir)) {
+            $this->deleteDirectory($instanceWwwDir);
+        }
+
+        mkdir($instanceWwwDir, 0755, true);
+
+        // Copy all files from original www
+        $this->recursiveCopy($originalWwwPath, $instanceWwwDir);
+
+        // Modify index.html to inject WebSocket URL
+        $indexPath = $instanceWwwDir . DIRECTORY_SEPARATOR . 'index.html';
+        if (file_exists($indexPath)) {
+            $html = file_get_contents($indexPath);
+            $wsUrl = "ws://127.0.0.1:{$port}";
+
+            // Inject WebSocket URL as a global variable before any scripts load
+            $inject = "<script>window.PIXEL_STREAMING_SETTINGS = { signallingServerUrl: '{$wsUrl}' };</script>";
+            $html = str_replace('</head>', $inject . '</head>', $html);
+
+            file_put_contents($indexPath, $html);
+
+            Log::info("Modified index.html for instance", [
+                'path' => $indexPath,
+                'ws_url' => $wsUrl,
+            ]);
+        }
+
+        return $instanceWwwDir;
+    }
+
+    /**
+     * Recursively copy directory.
+     */
+    protected function recursiveCopy(string $src, string $dst): void
+    {
+        $dir = opendir($src);
+        @mkdir($dst);
+        while(($file = readdir($dir)) !== false) {
+            if ($file != '.' && $file != '..') {
+                if (is_dir($src . DIRECTORY_SEPARATOR . $file)) {
+                    $this->recursiveCopy($src . DIRECTORY_SEPARATOR . $file, $dst . DIRECTORY_SEPARATOR . $file);
+                } else {
+                    copy($src . DIRECTORY_SEPARATOR . $file, $dst . DIRECTORY_SEPARATOR . $file);
+                }
+            }
+        }
+        closedir($dir);
+    }
+
+    /**
+     * Recursively delete directory.
+     */
+    protected function deleteDirectory(string $dir): bool
+    {
+        if (!file_exists($dir)) {
+            return true;
+        }
+        if (!is_dir($dir)) {
+            return unlink($dir);
+        }
+        foreach (scandir($dir) as $item) {
+            if ($item == '.' || $item == '..') {
+                continue;
+            }
+            if (!$this->deleteDirectory($dir . DIRECTORY_SEPARATOR . $item)) {
+                return false;
+            }
+        }
+        return rmdir($dir);
+    }
+
+    /**
+     * Create instance-specific config file.
+     */
+    protected function createInstanceConfig(string $signalingServerPath, int $playerPort, int $streamerPort, int $sfuPort, string $wwwPath): string
+    {
+        $configDir = storage_path('pixel_streaming_configs');
+        if (!is_dir($configDir)) {
+            mkdir($configDir, 0755, true);
+        }
+
+        $configFile = $configDir . DIRECTORY_SEPARATOR . "config_{$playerPort}.json";
+
+        $config = [
+            'player_port' => $playerPort,
+            'streamer_port' => $streamerPort,
+            'sfu_port' => $sfuPort,
+            'http_root' => $wwwPath,
+            'homepage' => 'index.html',
+            'public_ip' => '127.0.0.1',
+            'https' => false,
+            'serve' => true,
+            'log_level_console' => 'info',
+            'log_folder' => $signalingServerPath . DIRECTORY_SEPARATOR . 'logs',
+        ];
+
+        file_put_contents($configFile, json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+
+        Log::info("Created config file for instance", [
+            'config_file' => $configFile,
+            'player_port' => $playerPort,
+        ]);
+
+        return $configFile;
+    }
+
+    /**
+     * Check if a port is listening (Windows specific).
+     */
+    protected function isPortListening(int $port): bool
+    {
+        try {
+            $result = shell_exec("netstat -ano | findstr :{$port}");
+            if ($result && (strpos($result, 'LISTENING') !== false || strpos($result, 'ESTABLISHED') !== false)) {
+                return true;
+            }
+        } catch (\Exception $e) {
+            Log::warning("Could not check port status", ['port' => $port, 'error' => $e->getMessage()]);
+        }
+        return false;
     }
 
     /**

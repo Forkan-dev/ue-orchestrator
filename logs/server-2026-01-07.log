@@ -1,0 +1,31 @@
+{"timestamp":"2026-01-07 17:07:26.665","level":"info","event":"message","message":"@epicgames-ps/wilbur v3.0.0 starting..."}
+{"timestamp":"2026-01-07 17:07:26.666","level":"info","event":"message","message":"Config:"}
+{"timestamp":"2026-01-07 17:07:26.666","level":"info","event":"message","message":"\"log_folder\": \"logs\""}
+{"timestamp":"2026-01-07 17:07:26.667","level":"info","event":"message","message":"\"log_level_console\": \"info\""}
+{"timestamp":"2026-01-07 17:07:26.667","level":"info","event":"message","message":"\"log_level_file\": \"info\""}
+{"timestamp":"2026-01-07 17:07:26.667","level":"info","event":"message","message":"\"streamer_port\": \"8501\""}
+{"timestamp":"2026-01-07 17:07:26.668","level":"info","event":"message","message":"\"player_port\": \"8500\""}
+{"timestamp":"2026-01-07 17:07:26.668","level":"info","event":"message","message":"\"sfu_port\": \"8502\""}
+{"timestamp":"2026-01-07 17:07:26.669","level":"info","event":"message","message":"\"max_players\": \"0\""}
+{"timestamp":"2026-01-07 17:07:26.669","level":"info","event":"message","message":"\"streamer_exe_path\": \"D:\\\\work station\\\\TestUE_File\\\\Windows\\\\VideoTest - Shortcut\""}
+{"timestamp":"2026-01-07 17:07:26.669","level":"info","event":"message","message":"\"serve\": true"}
+{"timestamp":"2026-01-07 17:07:26.669","level":"info","event":"message","message":"\"http_root\": \"D:\\\\PixelStreamingInfrastructure\\\\SignallingWebServer\\\\www\""}
+{"timestamp":"2026-01-07 17:07:26.670","level":"info","event":"message","message":"\"homepage\": \"player.html\""}
+{"timestamp":"2026-01-07 17:07:26.670","level":"info","event":"message","message":"\"https\": false"}
+{"timestamp":"2026-01-07 17:07:26.670","level":"info","event":"message","message":"\"https_port\": 443"}
+{"timestamp":"2026-01-07 17:07:26.670","level":"info","event":"message","message":"\"ssl_key_path\": \"certificates/client-key.pem\""}
+{"timestamp":"2026-01-07 17:07:26.670","level":"info","event":"message","message":"\"ssl_cert_path\": \"certificates/client-cert.pem\""}
+{"timestamp":"2026-01-07 17:07:26.670","level":"info","event":"message","message":"\"https_redirect\": true"}
+{"timestamp":"2026-01-07 17:07:26.671","level":"info","event":"message","message":"\"rest_api\": false"}
+{"timestamp":"2026-01-07 17:07:26.671","level":"info","event":"message","message":"\"peer_options\": \"\""}
+{"timestamp":"2026-01-07 17:07:26.671","level":"info","event":"message","message":"\"peer_options_file\": \"\""}
+{"timestamp":"2026-01-07 17:07:26.671","level":"info","event":"message","message":"\"reverseProxy\": false"}
+{"timestamp":"2026-01-07 17:07:26.671","level":"info","event":"message","message":"\"reverseProxyNumProxies\": 1"}
+{"timestamp":"2026-01-07 17:07:26.671","level":"info","event":"message","message":"\"log_config\": true"}
+{"timestamp":"2026-01-07 17:07:26.671","level":"info","event":"message","message":"\"stdin\": false"}
+{"timestamp":"2026-01-07 17:07:26.671","level":"info","event":"message","message":"\"save\": false"}
+{"timestamp":"2026-01-07 17:07:26.676","level":"info","event":"message","message":"Listening for streamer connections on port 8501"}
+{"timestamp":"2026-01-07 17:07:26.676","level":"info","event":"message","message":"Listening for SFU connections on port 8502"}
+{"timestamp":"2026-01-07 17:07:26.676","level":"info","event":"message","message":"Auto-launch enabled. Streamer path: D:\\work station\\TestUE_File\\Windows\\VideoTest - Shortcut"}
+{"timestamp":"2026-01-07 17:07:26.678","level":"info","event":"message","message":"Http server listening on port 8500"}
+{"timestamp":"2026-01-07 17:08:01.292","level":"error","event":"message","message":"Unable to locate file player.html"}

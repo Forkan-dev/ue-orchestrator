@@ -1,0 +1,12 @@
+{
+    "player_port": 9000,
+    "streamer_port": 9001,
+    "sfu_port": 9100,
+    "http_root": "C:\\laragon\\www\\PixelStreamingInfrastructure\\SignallingWebServer\\www",
+    "homepage": "index.html",
+    "public_ip": "127.0.0.1",
+    "https": false,
+    "serve": true,
+    "log_level_console": "info",
+    "log_folder": "C:\\laragon\\www\\PixelStreamingInfrastructure\\SignallingWebServer\\logs"
+}
